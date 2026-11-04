@@ -20,15 +20,19 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Verify CarPlay remains disabled
+      - name: Verify CarPlay Audio entitlement and scene
         run: |
           python3 - <<'PYTHON'
           import plistlib
           with open("CASTR/CASTR.entitlements", "rb") as source:
-              assert not plistlib.load(source).get("com.apple.developer.carplay-audio", False)
+              entitlements = plistlib.load(source)
+              assert entitlements.get("com.apple.developer.carplay-audio") is True
           with open("CASTR/Info.plist", "rb") as source:
               scenes = plistlib.load(source).get("UIApplicationSceneManifest", {}).get("UISceneConfigurations", {})
-              assert "CPTemplateApplicationSceneSessionRoleApplication" not in scenes
+              carplay = scenes.get("CPTemplateApplicationSceneSessionRoleApplication", [])
+              assert len(carplay) == 1
+              assert carplay[0].get("UISceneClassName") == "CPTemplateApplicationScene"
+              assert carplay[0].get("UISceneDelegateClassName") == "$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate"
           PYTHON
 
       - name: Install App Store signing assets

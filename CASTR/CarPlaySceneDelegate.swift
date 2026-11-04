@@ -44,10 +44,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             sections.append(CPListSection(items: [item], header: "Weiterhören", sectionIndexTitle: nil))
         }
 
-        if !services.downloads.episodes.isEmpty {
+        var remainingItemCount = CPListTemplate.maximumItemCount - sections.reduce(0) { $0 + $1.items.count }
+        if !services.downloads.episodes.isEmpty, remainingItemCount > 0 {
             let offlineItems = services.downloads.episodes
                 .filter { $0.id != resumableEpisode?.id }
-                .prefix(30)
+                .prefix(min(30, remainingItemCount))
                 .map { saved -> CPListItem in
                     let item = CPListItem(text: saved.title, detailText: saved.podcastTitle ?? "Offline")
                     item.handler = { [weak self] _, completion in
@@ -58,11 +59,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 }
             if !offlineItems.isEmpty {
                 sections.append(CPListSection(items: Array(offlineItems), header: "Offline gespeichert", sectionIndexTitle: nil))
+                remainingItemCount -= offlineItems.count
             }
         }
 
         let podcasts = services.library.podcasts.isEmpty ? catalog.featuredPodcasts : services.library.podcasts
-        let podcastItems = podcasts.prefix(50).map { podcast -> CPListItem in
+        let podcastItems = podcasts.prefix(max(0, remainingItemCount)).map { podcast -> CPListItem in
             let item = CPListItem(text: podcast.title, detailText: podcast.author)
             item.handler = { [weak self] _, completion in
                 Task { @MainActor in
@@ -72,7 +74,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             }
             return item
         }
-        sections.append(CPListSection(items: Array(podcastItems), header: "Podcasts", sectionIndexTitle: nil))
+        if !podcastItems.isEmpty {
+            sections.append(CPListSection(items: Array(podcastItems), header: "Podcasts", sectionIndexTitle: nil))
+        }
         if let firstSection = sections.first {
             sections[0] = CPListSection(
                 items: firstSection.items,
@@ -83,7 +87,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 sectionIndexTitle: firstSection.sectionIndexTitle
             )
         }
-        let root = CPListTemplate(title: "CASTR", sections: sections)
+        let root = CPListTemplate(
+            title: "CASTR",
+            sections: Array(sections.prefix(CPListTemplate.maximumSectionCount))
+        )
         interfaceController?.setRootTemplate(root, animated: true, completion: nil)
     }
 
@@ -92,7 +99,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         guard let interfaceController else { return }
         do {
             let episodes = try await catalog.episodes(for: podcast).filter { !$0.isTrailer }
-            let rows = episodes.prefix(100).map { episode -> CPListItem in
+            let rows = episodes.prefix(CPListTemplate.maximumItemCount).map { episode -> CPListItem in
                 let item = CPListItem(text: episode.title, detailText: podcast.title)
                 item.handler = { [weak self] _, completion in
                     completion()
@@ -100,11 +107,13 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 }
                 return item
             }
-            let list = CPListTemplate(title: podcast.title, sections: [CPListSection(items: Array(rows), header: nil, sectionIndexTitle: nil)])
+            let availableRows = rows.isEmpty
+                ? [Self.disabledStatusItem("Derzeit keine Folgen verfügbar")]
+                : Array(rows)
+            let list = CPListTemplate(title: podcast.title, sections: [CPListSection(items: availableRows, header: nil, sectionIndexTitle: nil)])
             interfaceController.pushTemplate(list, animated: true, completion: nil)
         } catch {
-            let item = CPListItem(text: "Folgen nicht verfügbar", detailText: error.localizedDescription)
-            item.isEnabled = false
+            let item = Self.disabledStatusItem("Folgen gerade nicht verfügbar")
             let list = CPListTemplate(title: podcast.title, sections: [CPListSection(items: [item], header: nil, sectionIndexTitle: nil)])
             interfaceController.pushTemplate(list, animated: true, completion: nil)
         }
@@ -114,6 +123,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func play(_ episode: PodcastEpisode) {
         CASTRServices.shared.playback.play(episode)
         interfaceController?.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+    }
+
+    private static func disabledStatusItem(_ title: String) -> CPListItem {
+        let item = CPListItem(text: title, detailText: nil)
+        item.isEnabled = false
+        return item
     }
 
     private static func timeLabel(_ seconds: Double) -> String {
