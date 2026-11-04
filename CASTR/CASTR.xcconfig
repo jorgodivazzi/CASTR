@@ -1,0 +1,3 @@
+PODCAST_INDEX_KEY =
+PODCAST_INDEX_SECRET =
+#include? "Secrets.xcconfig"

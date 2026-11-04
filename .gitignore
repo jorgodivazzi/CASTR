@@ -1,0 +1,16 @@
+# Xcode
+.DS_Store
+build/
+DerivedData/
+DerivedData-iOS/
+outputs/
+*.xcuserstate
+xcuserdata/
+CASTR/Secrets.xcconfig
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
