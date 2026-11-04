@@ -1,23 +1,29 @@
 import AVFoundation
 import CarPlay
+import ImageIO
 import UIKit
 
 final class CASTRAppDelegate: NSObject, UIApplicationDelegate {}
 
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
+    private static let artworkImageCache = NSCache<NSURL, UIImage>()
+
     @MainActor
     private var interfaceController: CPInterfaceController?
     private let catalog = PodcastCatalog()
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
-        MainActor.assumeIsolated {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
             self.interfaceController = interfaceController
             self.showHome()
         }
     }
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
-        MainActor.assumeIsolated { self.interfaceController = nil }
+        Task { @MainActor [weak self] in
+            self?.interfaceController = nil
+        }
     }
 
     @MainActor
@@ -37,6 +43,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 .compactMap { $0 }
                 .joined(separator: " · ")
             let item = CPListItem(text: episode.title, detailText: detail)
+            loadArtwork(episode.artworkURL ?? podcastArtworkURL(for: episode), into: item)
             item.handler = { [weak self] _, completion in
                 completion()
                 Task { @MainActor in self?.play(playable) }
@@ -51,9 +58,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 .prefix(min(30, remainingItemCount))
                 .map { saved -> CPListItem in
                     let item = CPListItem(text: saved.title, detailText: saved.podcastTitle ?? "Offline")
+                    let playable = services.downloads.playable(saved)
+                    loadArtwork(saved.artworkURL ?? podcastArtworkURL(for: playable), into: item)
                     item.handler = { [weak self] _, completion in
                         completion()
-                        Task { @MainActor in self?.play(services.downloads.playable(saved)) }
+                        Task { @MainActor in self?.play(playable) }
                     }
                     return item
                 }
@@ -66,6 +75,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let podcasts = services.library.podcasts.isEmpty ? catalog.featuredPodcasts : services.library.podcasts
         let podcastItems = podcasts.prefix(max(0, remainingItemCount)).map { podcast -> CPListItem in
             let item = CPListItem(text: podcast.title, detailText: podcast.author)
+            loadArtwork(podcast.artworkURL, into: item)
             item.handler = { [weak self] _, completion in
                 Task { @MainActor in
                     await self?.showEpisodes(for: podcast)
@@ -82,7 +92,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 items: firstSection.items,
                 header: firstSection.header ?? "CASTR",
                 headerSubtitle: firstSection.headerSubtitle,
-                headerImage: UIImage(named: "CASTRMark"),
+                headerImage: nil,
                 headerButton: nil,
                 sectionIndexTitle: firstSection.sectionIndexTitle
             )
@@ -101,6 +111,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             let episodes = try await catalog.episodes(for: podcast).filter { !$0.isTrailer }
             let rows = episodes.prefix(CPListTemplate.maximumItemCount).map { episode -> CPListItem in
                 let item = CPListItem(text: episode.title, detailText: podcast.title)
+                loadArtwork(episode.artworkURL ?? podcast.artworkURL, into: item)
                 item.handler = { [weak self] _, completion in
                     completion()
                     Task { @MainActor in self?.play(episode) }
@@ -123,6 +134,52 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func play(_ episode: PodcastEpisode) {
         CASTRServices.shared.playback.play(episode)
         interfaceController?.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+    }
+
+    @MainActor
+    private func loadArtwork(_ url: URL?, into item: CPListItem) {
+        guard let url else { return }
+        let cacheKey = url as NSURL
+        if let cached = Self.artworkImageCache.object(forKey: cacheKey) {
+            item.setImage(cached)
+            return
+        }
+
+        Task { @MainActor [weak self, weak item] in
+            guard let self,
+                  let data = try? await PrivacyNetwork.artworkData(from: url),
+                  let image = Self.carPlayThumbnail(
+                    from: data,
+                    displayScale: self.interfaceController?.carTraitCollection.displayScale ?? 2
+                  ) else { return }
+            Self.artworkImageCache.setObject(image, forKey: cacheKey)
+            item?.setImage(image)
+        }
+    }
+
+    @MainActor
+    private func podcastArtworkURL(for episode: PodcastEpisode) -> URL? {
+        let podcasts = CASTRServices.shared.library.podcasts + catalog.featuredPodcasts
+        if let feedURL = episode.podcastFeedURL,
+           let match = podcasts.first(where: { $0.feedURL == feedURL }) {
+            return match.artworkURL
+        }
+        return podcasts.first(where: { $0.title == episode.podcastTitle })?.artworkURL
+    }
+
+    private static func carPlayThumbnail(from data: Data, displayScale: CGFloat) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let maxPoints = max(CPListItem.maximumImageSize.width, CPListItem.maximumImageSize.height)
+        let maxPixelSize = Int((maxPoints * max(displayScale, 1)).rounded(.up))
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: thumbnail, scale: max(displayScale, 1), orientation: .up)
     }
 
     private static func disabledStatusItem(_ title: String) -> CPListItem {
