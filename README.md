@@ -1,44 +1,56 @@
-# CASTR
+<p align="center">
+  <img src="CASTR/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="CASTR app icon" width="96" height="96">
+</p>
 
-**A focused podcast player for iPhone, built around open RSS feeds.**
+<h1 align="center">CASTR</h1>
 
-[English](README.md) · [Deutsch](README.de.md)
+<p align="center">An independent iOS podcast player built around public RSS feeds.</p>
+<p align="center"><a href="README.md">English</a> · <a href="README.de.md">Deutsch</a></p>
 
-CASTR helps you discover public podcasts, stream episodes directly from their publishers, and keep your listening library on your device.
+CASTR lets you discover podcasts, stream episodes directly from publishers, and keep your listening library on your device. It is a SwiftUI app with no CASTR account or hosted backend.
 
 ## Features
 
-- **Discover podcasts:** Search Podcast Index when credentials are configured, with Apple Podcasts Search as a no-key fallback. Add a public RSS feed directly.
-- **Language filters:** Browse German and English results. When a catalog or feed does not provide a usable language, that podcast appears in both filters so it remains discoverable.
-- **Stream and resume:** Play audio from each publisher's RSS enclosure, with a persistent queue and a saved position for each episode.
-- **Playback controls:** Set playback speed and skip intervals, configure per-show intro and outro skips, and use a sleep timer.
-- **Episode details:** Read show notes, jump between chapters, load linked transcripts on demand, and share episode links.
-- **Offline listening:** Download individual episodes to the device, see their storage use, and remove them individually or in bulk.
-- **Apple integrations:** Use Now Playing controls on the Lock Screen and in Control Center. CASTR also includes a CarPlay audio experience, subject to Apple's entitlement and provisioning requirements.
-- **Optional Bitcoin ticker:** Show a Bitcoin price in the app header and choose a built-in or custom price source in Settings.
+- Discover shows through Podcast Index when configured, or Apple Podcasts Search without a key. Add a public RSS feed directly.
+- Filter discovery by German or English. Shows without a usable language tag appear in both filters.
+- Stream, queue, and resume episodes. Adjust playback speed and skip intervals, set per-show intro and outro skips, or use a sleep timer.
+- Read show notes, navigate chapters, load linked transcripts, and share episode links.
+- Download episodes for offline listening and manage storage. Import or export subscriptions with OPML.
+- Use Lock Screen and Control Center playback controls. CarPlay audio support requires the appropriate Apple entitlement and provisioning.
+- Optionally display a Bitcoin price from the built-in source or a custom HTTPS endpoint.
 
-## How CASTR handles podcasts
+## Get started
 
-Podcast Index and Apple Search are discovery catalogs. Episodes and audio still come from the podcast's own public RSS feed. CASTR streams the publisher's audio directly; it does not proxy or host podcast audio.
+You need a Mac with a recent Xcode installation and an iOS 17 or newer simulator or device. The project resolves its Swift package dependency over the network.
 
-The app has no account, analytics SDK, advertising ID, or CASTR-generated user identifier. Requests use standard iOS networking, and CASTR does not override or block system VPN routing. Direct requests reveal the device's public IP address and request timing to the catalog, feed, artwork, and audio providers. Podcast and library data are not sent with the optional price request.
+1. Clone the repository and open `CASTR.xcodeproj` in Xcode.
+2. Select the `CASTR` scheme and an iOS simulator.
+3. Build and run. No Podcast Index credentials are required.
 
-1. Open CASTR.xcodeproj in Xcode.
-2. Select the CASTR scheme and an iOS Simulator or connected iPhone.
-3. Choose a development team under Signing & Capabilities if Xcode requests one, then run the app.
+For a physical device, choose your own development team and a unique bundle identifier under **Signing & Capabilities**. The project includes the CarPlay audio entitlement, which requires an approved profile for signed device builds. See [development notes](docs/development.md) for signing and optional configuration.
 
-Podcast Index search is optional. To enable it locally, copy CASTR/Secrets.xcconfig.example to CASTR/Secrets.xcconfig and add the API key and secret. The local secrets file is ignored by Git. Without credentials, podcast search falls back to Apple's public iTunes Search API.
+### Optional Podcast Index search
 
-To upload through the manual TestFlight workflow, configure the repository secrets APPLE_TEAM_ID, ASC_API_KEY_ID, ASC_API_ISSUER_ID, ASC_API_KEY_P8, PODCAST_INDEX_KEY, and PODCAST_INDEX_SECRET. Never commit API keys or the App Store Connect private key. Podcast Index credentials embedded in an app binary can be extracted by a determined user.
+Copy `CASTR/Secrets.xcconfig.example` to `CASTR/Secrets.xcconfig` and enter your Podcast Index key and secret. The local file is ignored by Git. Without it, search uses Apple Podcasts Search.
 
-## CarPlay availability
+Credentials embedded in an app can be extracted from its binary. Keep local secrets out of commits and consider that limitation before distributing a build.
 
-CarPlay support in a development build depends on a compatible simulator or device configuration. App Store distribution requires Apple's CarPlay Audio entitlement and a matching provisioning profile. Apple must approve this capability for the app; until then, the CarPlay scene cannot be included in a signed production release. See [Apple's CarPlay entitlement instructions](https://developer.apple.com/documentation/carplay/requesting-carplay-entitlements).
+## Privacy and network access
 
-## Offline storage
+Podcast Index and Apple Search are discovery services. Episodes and audio are fetched from publishers’ public feeds and media URLs. CASTR does not proxy podcast audio. Direct requests can reveal your public IP address and request timing to the services and publishers contacted. System VPN routing remains in effect.
 
-Downloaded episodes are stored individually in the app's local Application Support area. They stay on the device until removed by the user. The library shows the combined download size and supports per-episode and bulk deletion. Feed refreshes can flag a saved episode that is no longer listed while keeping its offline copy available.
+The app does not require an account or include an analytics SDK or advertising ID. Library data is stored locally. The optional price request does not include podcast or library data. See [security and reporting](SECURITY.md) for sensitive reports.
 
-## Project structure
+## Project guide
 
-The iOS app is implemented in SwiftUI. Podcast search, RSS parsing, playback, downloads, and Apple system integrations are kept in the app. CASTR does not require a CASTR-owned account or backend.
+- [Architecture and source map](docs/architecture.md)
+- [Development, signing, and manual checks](docs/development.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security reporting](SECURITY.md)
+- [MIT license](LICENSE)
+
+The [TestFlight workflow](.github/workflows/testflight.yml) is a manual, maintainer-oriented upload workflow. It requires the project’s signing and App Store Connect secrets.
+
+## License
+
+CASTR is available under the [MIT license](LICENSE). Third-party dependencies and podcast content remain subject to their own terms.
